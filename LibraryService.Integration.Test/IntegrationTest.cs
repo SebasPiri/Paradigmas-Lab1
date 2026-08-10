@@ -1,17 +1,16 @@
-﻿
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
 using FluentAssertions;
-using LibraryService.WebAPI;
-using LibraryService.WebAPI.Data;
-using LibraryService.WebAPI.DTO;
+using Library.Api;
+using Library.Application.DTO;
+using Library.Domain.Entities;
+using Library.Infrastructure.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -35,8 +34,7 @@ namespace LibraryService.Tests
                         .EnableSensitiveDataLogging()
                         .Options);
             Client = _factory.WithWebHostBuilder(builder =>
-                builder.UseStartup<Startup>()
-                .ConfigureServices(services =>
+                builder.ConfigureServices(services =>
                 {
                     services.RemoveAll(typeof(LibraryContext));
                     services.AddSingleton(context);
@@ -57,12 +55,12 @@ namespace LibraryService.Tests
 
         private async Task SeedLibrary()
         {
-            var libraries = new List<Library>
+            var libraries = new List<Library.Domain.Entities.Library>
             {
-                new Library { Name = "Library Name 1", Location = "Location 1" },
-                new Library { Name = "Library Name 2", Location = "Location 2" },
-                new Library { Name = "Library Name 3", Location = "Location 3" },
-                new Library { Name = "Library Name 4", Location = "Location 4" }
+                new Library.Domain.Entities.Library { Name = "Library Name 1", Location = "Location 1" },
+                new Library.Domain.Entities.Library { Name = "Library Name 2", Location = "Location 2" },
+                new Library.Domain.Entities.Library { Name = "Library Name 3", Location = "Location 3" },
+                new Library.Domain.Entities.Library { Name = "Library Name 4", Location = "Location 4" }
             };
 
             await context.Libraries.AddRangeAsync(libraries);
@@ -79,8 +77,6 @@ namespace LibraryService.Tests
                 new StringContent(JsonConvert.SerializeObject(bookForm), Encoding.UTF8, "application/json"));
         }
 
-        // TEST NAME - addBookToLibrary
-        // TEST DESCRIPTION - It adds book to a library
         [Fact]
         public async Task TestAddBook_Ok_GetBook_NotFound()
         {
@@ -107,8 +103,6 @@ namespace LibraryService.Tests
             response2.StatusCode.Should().BeEquivalentTo(StatusCodes.Status404NotFound);
         }
 
-        // TEST NAME - getBooksInALibrary
-        // TEST DESCRIPTION - It finds all books in a library by ID
         [Fact]
         public async Task TestGetBooks_Ok_NotFound()
         {
@@ -119,20 +113,20 @@ namespace LibraryService.Tests
 
             var response1 = await Client.GetAsync($"/api/libraries/2/books");
             response1.StatusCode.Should().BeEquivalentTo(StatusCodes.Status200OK);
-            var books = JsonConvert.DeserializeObject<IEnumerable<Book>>(response1.Content.ReadAsStringAsync().Result).ToList();
+            var responseContent1 = await response1.Content.ReadAsStringAsync();
+            var books = JsonConvert.DeserializeObject<IEnumerable<Book>>(responseContent1)!.ToList();
             books.Count.Should().Be(0);
 
             var response2 = await Client.GetAsync($"/api/libraries/1/books");
             response2.StatusCode.Should().BeEquivalentTo(StatusCodes.Status200OK);
-            var books2 = JsonConvert.DeserializeObject<IEnumerable<Book>>(response2.Content.ReadAsStringAsync().Result).ToList();
+            var responseContent2 = await response2.Content.ReadAsStringAsync();
+            var books2 = JsonConvert.DeserializeObject<IEnumerable<Book>>(responseContent2)!.ToList();
             books2.Count.Should().Be(2);
 
             var response3 = await Client.GetAsync($"/api/libraries/31232/books");
             response3.StatusCode.Should().BeEquivalentTo(StatusCodes.Status404NotFound);
         }
 
-        // TEST NAME - deleteLibraryById
-        // TEST DESCRIPTION - Check delete library web api end point
         [Fact]
         public async Task TestDeleteLibrary()
         {
@@ -143,16 +137,13 @@ namespace LibraryService.Tests
                 Name = "test book 1",
             };
 
-            // add book to library
             var response0 = await Client.PostAsync("/api/libraries/1/books",
                 new StringContent(JsonConvert.SerializeObject(bookForm), Encoding.UTF8, "application/json"));
             response0.StatusCode.Should().BeEquivalentTo(StatusCodes.Status201Created);
 
-            // delete library
             var response1 = await Client.DeleteAsync("/api/libraries/1");
             response1.StatusCode.Should().BeEquivalentTo(StatusCodes.Status204NoContent);
 
-            // Verify that delete is successful
             var response2 = await Client.GetAsync("/api/libraries/1/books");
             response2.StatusCode.Should().BeEquivalentTo(StatusCodes.Status404NotFound);
 
